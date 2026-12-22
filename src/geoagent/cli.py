@@ -9,6 +9,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from .agent import play_desktop_round, play_round, rotate_view
 from .browser import browser_session, calibrate, inspect_ui, screenshot_scene
+from .computer import play_computer_round, play_computer_series
 from .demo import run_demo
 from .interactive import wait_for_enter
 from .models import Settings
@@ -101,6 +102,21 @@ def parser() -> argparse.ArgumentParser:
     desktop_mode = desktop.add_mutually_exclusive_group()
     desktop_mode.add_argument("--place", action="store_true", help="Click the map pin")
     desktop_mode.add_argument("--submit", action="store_true", help="Place pin and click Guess")
+    computer = commands.add_parser(
+        "computer-run", help="Autonomous visual computer agent; places a pin by default"
+    )
+    computer.add_argument("--delay", type=int, default=5, choices=range(61), metavar="SECONDS")
+    computer.add_argument("--submit", action="store_true", help="Allow clicking Guess")
+    computer.add_argument(
+        "--rounds",
+        type=int,
+        default=1,
+        choices=range(1, 6),
+        help="Play 1–5 new rounds, advancing from results automatically",
+    )
+    computer.add_argument("--model", help="Override computer.model / GEOAGENT_COMPUTER_MODEL")
+    computer.add_argument("--task", help="Round task supplied with the initial screenshot")
+    computer.add_argument("--max-turns", type=int, choices=range(1, 201), metavar="N")
     rotate = commands.add_parser(
         "rotate-test", help="Turn the street view once and save before/after; no API calls"
     )
@@ -171,6 +187,27 @@ def execute(args):
         desktop.grab(layout.content_rect, path / "after.png")
         print(f"Saved {path / 'before.png'} and {path / 'after.png'}")
         print(f"drag_px_per_degree={layout.drag_px_per_degree:.2f}, degrees={args.degrees}")
+        return
+    if args.command == "computer-run":
+        settings = load_settings(args.config) if args.config.exists() else Settings()
+        path = new_run()
+        print(f"Artifacts: {path.resolve()}", flush=True)
+        desktop = WindowsDesktop()
+        countdown(args.delay)
+        play = play_computer_series if args.rounds > 1 else play_computer_round
+        report = play(
+            desktop,
+            settings,
+            path,
+            **({"rounds": args.rounds} if args.rounds > 1 else {}),
+            submit=args.submit,
+            model=args.model,
+            task=args.task,
+            max_turns=args.max_turns,
+        )
+        print(json.dumps(report, ensure_ascii=True, indent=2))
+        if report["status"] in {"stopped", "limit_reached"}:
+            raise SystemExit(2)
         return
     if args.command == "desktop-run":
         # Desktop mode works without config.json; the file only overrides layout defaults.

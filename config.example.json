@@ -13,6 +13,12 @@
   "result_selector": null,
   "settle_ms": 1200,
   "map_change_tolerance": 0.002,
+  "computer": {
+    "model": "gpt-6.2-sol",
+    "max_turns": 40,
+    "max_actions_per_call": 50,
+    "submit_rects": []
+  },
   "desktop_layout": {
     "reference_width": 1917,
     "reference_height": 1198,

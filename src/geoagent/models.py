@@ -170,6 +170,14 @@ class FixedLayout(StrictModel):
         return FixedLayout.model_validate(values)
 
 
+class ComputerSettings(StrictModel):
+    model: str = Field(default="gpt-6.2-sol", min_length=1)
+    max_turns: int = Field(default=40, ge=1, le=200)
+    max_actions_per_call: int = Field(default=50, ge=1, le=200)
+    # Extra protected rectangles in desktop physical pixels (e.g. a custom Guess button).
+    submit_rects: list[Rect] = Field(default_factory=list)
+
+
 class Settings(StrictModel):
     url: str = "https://www.geoguessr.com/"
     profile_dir: str = ".browser-profile"
@@ -189,6 +197,7 @@ class Settings(StrictModel):
     city_snap_min_confidence: float = Field(default=0.6, ge=0, le=1)
     map_change_tolerance: float = Field(default=0.002, ge=0, le=0.05)
     desktop_layout: FixedLayout = Field(default_factory=FixedLayout)
+    computer: ComputerSettings = Field(default_factory=ComputerSettings)
 
     @model_validator(mode="after")
     def bounds(self):

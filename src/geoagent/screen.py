@@ -172,17 +172,29 @@ class WindowsDesktop:
 
     def drag(self, start: Point, end: Point, steps: int = 30, duration: float = 0.4):
         """Press at start, glide to end, release: a pan gesture, not a click."""
-        self.move(start)
+        path = [
+            Point(
+                x=start.x + (end.x - start.x) * i / steps, y=start.y + (end.y - start.y) * i / steps
+            )
+            for i in range(steps + 1)
+        ]
+        self.drag_path(path, duration)
+
+    def drag_path(self, path: list[Point], duration: float = 0.4):
+        """Follow all requested waypoints, always releasing the held mouse button."""
+        if len(path) < 2:
+            raise ValueError("Drag needs at least two points")
+        self.move(path[0])
         self.user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        time.sleep(0.05)
-        for i in range(1, steps + 1):
-            x = start.x + (end.x - start.x) * i / steps
-            y = start.y + (end.y - start.y) * i / steps
-            self.user32.SetCursorPos(round(x), round(y))
-            self.user32.mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0)
-            time.sleep(duration / steps)
-        time.sleep(0.05)
-        self.user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        try:
+            time.sleep(0.05)
+            for point in path[1:]:
+                self.user32.SetCursorPos(round(point.x), round(point.y))
+                self.user32.mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0)
+                time.sleep(duration / (len(path) - 1))
+            time.sleep(0.05)
+        finally:
+            self.user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
 
     def click(self, point: Point):
         self.user32.SetCursorPos(round(point.x), round(point.y))

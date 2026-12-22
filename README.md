@@ -67,6 +67,7 @@ Commands run as `.\.venv\Scripts\python.exe -m geoagent <command>`.
 | `capture` | Same capture, no API call |
 | `analyze a.png [b.png …]` | Guess from saved PNGs (several views of one spot) |
 | `desktop-run` | Full loop in your signed-in Chrome: rotate view, guess, expand and zoom the map. Dry-run by default; `--place` clicks the pin, `--submit` also presses Guess |
+| `computer-run` | One autonomous OpenAI visual agent chooses scene inspection and map actions, then places a pin. Only `--submit` permits Guess |
 | `rotate-test` | Turn the view once and save before/after images to calibrate `drag_px_per_degree` |
 
 Each run writes `runs/<timestamp>/`: screenshots, `location.json`, every raw API response (`*_api.json` with tokens and latency), and `report.json`.
@@ -74,6 +75,55 @@ Each run writes `runs/<timestamp>/`: screenshots, `location.json`, every raw API
 ### Desktop layout
 
 `desktop-run` uses fixed screen coordinates measured on a 1917×1198 screen with Chrome maximized. They scale to other screens with the same aspect ratio; otherwise copy `config.example.json` to `config.json` and re-measure `desktop_layout`. Defaults: 4 scene views, 5 zoom steps of 2 wheel notches each. The run aborts if the foreground window title does not contain `GeoGuessr` or if you move the mouse.
+
+### Autonomous computer agent
+
+```powershell
+.\.venv\Scripts\python.exe -m geoagent computer-run --delay 5
+.\.venv\Scripts\python.exe -m geoagent computer-run --rounds 5
+.\.venv\Scripts\python.exe -m geoagent computer-run --rounds 5 --submit
+.\.venv\Scripts\python.exe -m geoagent computer-run --model gpt-6.2-sol --max-turns 40
+# Explicitly permit submitting the round:
+.\.venv\Scripts\python.exe -m geoagent computer-run --submit
+```
+
+With `--rounds 2` through `--rounds 5`, start on an unplayed panorama or a World result
+screen. The agent advances past any previous result, plays each new round in a fresh
+conversation, and stops on the last requested result. It can continue into another free
+World game when the previous one ends. With `--submit`, the agent clicks Guess as soon
+as it sees its chosen pin and the enabled button. It inspects other panorama directions
+and zooms in on street clues before deciding where to place the pin.
+Use timed rounds without `--submit`. After a pin,
+the runner waits up to four minutes for automatic scoring. Use `--submit` for untimed play.
+Keep the game foreground throughout. The top-level report records screen checks, transitions
+and observed scores. Each `round_XX/` contains that round's full trace.
+
+Switch to an already-started single-player round during the countdown, then leave the mouse
+alone. This mode uses the OpenAI Responses API `computer` tool and `OPENAI_API_KEY`.
+Choose a computer-tool-capable model with `computer.model` in config.json; precedence is
+`--model`, `GEOAGENT_COMPUTER_MODEL`, config. `--task` customizes the initial round task.
+It does not call `locate()` or `map_target()`: the same agent sees the initial screenshot,
+chooses ordered action batches and sees the updated screenshot via `previous_response_id`.
+It stops when the agent returns no computer calls, a safety check fails, or the configured
+turn limit is reached. `agent_stopped` records the agent's conclusion; it is not independent
+proof of a correct location or successful pin placement. Inspect the final screenshot.
+
+Screenshots use the scaled `desktop_layout.content_rect`, at original resolution. Pixel
+`(0,0)` means its top-left; desktop input adds the rectangle's `(x,y)` offset once. No map
+recalibration or fixed zoom sequence is used. The game must remain maximized with the
+configured layout and title. Foreground-title and hand-movement checks run between actions
+and after API calls. A mouse gesture already in progress finishes before the next check.
+Only left-button mouse actions, vertical scrolling, waits and screenshots are accepted;
+keyboard actions are rejected. Without `--submit`, presses and drags touching the bottom
+Guess band are blocked in code. The band is derived from the configured map bottoms and
+Guess position; custom layouts must keep these accurate. Additional `computer.submit_rects`
+use **absolute desktop physical pixels**, and must be updated if the screen size changes.
+
+`runs/<timestamp>/report.json` stores each tool action, resolved desktop points, response
+chain, relative start time and action/capture/API durations. `initial.png`, `step_*.png`
+and `turn_*_api.json` provide ordered screenshots and raw responses for replay/comparison.
+Intent is saved before input, including a stopped action and reason if the run aborts.
+Recorded traces are for review; replaying them against a changed live game is unsafe.
 
 ## Evaluation
 
